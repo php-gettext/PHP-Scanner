@@ -3,6 +3,7 @@
 namespace Gettext\Tests;
 
 use Gettext\Scanner\PhpFunctionsScanner;
+use PhpParser\Parser;
 use PHPUnit\Framework\TestCase;
 
 class PhpFunctionsScannerTest extends TestCase
@@ -232,6 +233,50 @@ PHP;
                 'Concatenated' => ['translators: Concatenated'],
                 'Template' => ['translators: Previous block'],
                 'No comment' => [],
+            ],
+            $comments
+        );
+    }
+
+    public function testCommentsInTernaryOperators()
+    {
+        if (!method_exists(Parser::class, 'getTokens')) {
+            $this->markTestSkipped('Requires nikic/php-parser 5');
+        }
+
+        $code = <<<'PHP'
+<?php
+$a = $x
+    /* translators: %s: Site name */
+    ? sprintf(__('First %s'), $name)
+    /* translators: %s: Blog name */
+    : sprintf(__('Second %s'), $name);
+
+$b = $count /* translators: %d: Number of items */ ? sprintf(_n('%d item', '%d items', $count), $count) : __('No items');
+
+$c = $x ? __('Yes') /* translators: Negative answer */ : __('No');
+
+$d = $value
+    // translators: Fallback
+    ?? __('Fallback');
+PHP;
+
+        $scanner = new PhpFunctionsScanner(['__', '_n']);
+        $comments = [];
+
+        foreach ($scanner->scan($code, 'file.php') as $function) {
+            $comments[$function->getArguments()[0]] = $function->getComments();
+        }
+
+        $this->assertSame(
+            [
+                'First %s' => ['translators: %s: Site name'],
+                'Second %s' => ['translators: %s: Blog name'],
+                '%d item' => ['translators: %d: Number of items'],
+                'No items' => [],
+                'Yes' => [],
+                'No' => ['translators: Negative answer'],
+                'Fallback' => ['translators: Fallback'],
             ],
             $comments
         );
