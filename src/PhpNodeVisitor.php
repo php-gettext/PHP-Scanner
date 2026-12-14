@@ -26,10 +26,22 @@ class PhpNodeVisitor implements NodeVisitor
     /** @var Node[] */
     protected $bufferComments = [];
 
+    /** @var array Tokens of the parsed code (nikic/php-parser 5 only) */
+    protected $tokens = [];
+
     public function __construct(string $filename, ?array $validFunctions = null)
     {
         $this->filename = $filename;
         $this->validFunctions = $validFunctions;
+    }
+
+    /**
+     * Sets the tokens of the parsed code, used to find comments that
+     * nikic/php-parser does not assign to any node.
+     */
+    public function setTokens(array $tokens): void
+    {
+        $this->tokens = $tokens;
     }
 
     public function beforeTraverse(array $nodes)
@@ -47,7 +59,7 @@ class PhpNodeVisitor implements NodeVisitor
 
                 if ($name && ($this->validFunctions === null || in_array($name, $this->validFunctions))) {
                     $this->functions[] = $this->createFunction($node);
-                } elseif ($node->getComments()) {
+                } elseif ($this->getNodeComments($node)) {
                     $this->bufferComments[] = $node;
                 }
                 break;
@@ -100,8 +112,8 @@ class PhpNodeVisitor implements NodeVisitor
 
         // nikic/php-parser 4 assigns a comment to every node starting after it, not only to the outermost one.
         $seen = [];
-        $addComments = static function (Node $commentedNode, ?int $endLine = null) use ($function, &$seen): void {
-            foreach ($commentedNode->getComments() as $comment) {
+        $addComments = function (Node $commentedNode, ?int $endLine = null) use ($function, &$seen): void {
+            foreach ($this->getNodeComments($commentedNode) as $comment) {
                 if ($endLine !== null && $comment->getEndLine() !== $endLine) {
                     continue;
                 }
@@ -137,6 +149,71 @@ class PhpNodeVisitor implements NodeVisitor
         }
 
         return $function;
+    }
+
+    /**
+     * Returns the comments in front of a node.
+     *
+     * nikic/php-parser only assigns a comment to a node if nothing but whitespace
+     * separates them, so a comment in front of a ternary operator is lost:
+     *
+     *     $text = $count
+     *         // translators: %d: Number of items.
+     *         ? sprintf(_n('%d item', '%d items', $count), $count)
+     *         // translators: Shown when there are no items.
+     *         : __('No items');
+     *
+     * Those comments are found walking back the tokens from the start of the node.
+     *
+     * @return Comment[]
+     */
+    protected function getNodeComments(Node $node): array
+    {
+        $comments = $node->getComments();
+        $position = $node->getStartTokenPos();
+
+        if (!isset($this->tokens[$position]) || !is_object($this->tokens[$position])) {
+            return $comments;
+        }
+
+        $skipped = false;
+
+        for ($i = $position - 1; $i >= 0; --$i) {
+            $token = $this->tokens[$i];
+
+            if ($token->id === T_WHITESPACE) {
+                continue;
+            }
+
+            if (in_array($token->text, ['?', ':', '??'], true)) {
+                $skipped = true;
+                continue;
+            }
+
+            if ($token->id !== T_COMMENT && $token->id !== T_DOC_COMMENT) {
+                break;
+            }
+
+            // Comments without operators in between are already assigned to the node.
+            if ($skipped) {
+                $class = $token->id === T_DOC_COMMENT ? Comment\Doc::class : Comment::class;
+                $comments[] = new $class(
+                    $token->text,
+                    $token->line,
+                    $token->pos,
+                    $i,
+                    $token->getEndLine(),
+                    $token->getEndPos() - 1,
+                    $i
+                );
+            }
+        }
+
+        usort($comments, function (Comment $a, Comment $b): int {
+            return $a->getStartFilePos() <=> $b->getStartFilePos();
+        });
+
+        return $comments;
     }
 
     protected static function getComment(Comment $comment): string
