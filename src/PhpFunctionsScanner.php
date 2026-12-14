@@ -44,6 +44,11 @@ class PhpFunctionsScanner implements FunctionsScannerInterface
 
         $visitor = $this->createNodeVisitor($filename);
 
+        // nikic/php-parser 5
+        if (method_exists($this->parser, 'getTokens')) {
+            $visitor->setTokens($this->parser->getTokens());
+        }
+
         $traverser = new NodeTraverser();
         $traverser->addVisitor($visitor);
         $traverser->traverse($ast);
