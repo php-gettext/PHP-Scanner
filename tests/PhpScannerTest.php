@@ -105,6 +105,60 @@ PHP;
         $this->assertSame(['PREV: Comment 4'], $translation->getExtractedComments()->toArray());
     }
 
+    public function testArgumentCommentsStayWithTheirTranslation()
+    {
+        $code = <<<'PHP'
+<?php
+__(/* translators: verb */ 'Open'); __('File');
+__(/* translators: verb */ 'Close');
+__('Window');
+PHP;
+
+        $translations = Translations::create('messages');
+        $scanner = new PhpScanner($translations);
+        $scanner->setDefaultDomain('messages');
+        $scanner->extractCommentsStartingWith('translators:');
+        $scanner->scanString($code, 'file.php');
+
+        foreach (['Open', 'Close'] as $message) {
+            $comments = $translations->find(null, $message)->getExtractedComments();
+            $this->assertSame(['translators: verb'], $comments->toArray());
+        }
+
+        foreach (['File', 'Window'] as $message) {
+            $this->assertCount(0, $translations->find(null, $message)->getExtractedComments());
+        }
+    }
+
+    public function testNestedCallsKeepTheirArgumentComments()
+    {
+        $code = <<<'PHP'
+<?php
+__(/* translators: greeting */ 'Hello {0}', /* translators: name */ __('World'));
+__(/* translators: label */ __('Label'));
+sprintf(/* translators: format */ __('Value %s'), $value);
+__('Next');
+PHP;
+
+        $translations = Translations::create('messages');
+        $scanner = new PhpScanner($translations);
+        $scanner->setDefaultDomain('messages');
+        $scanner->ignoreInvalidFunctions(true);
+        $scanner->extractCommentsStartingWith('translators:');
+        $scanner->scanString($code, 'file.php');
+
+        $expected = [
+            'World' => ['translators: name'],
+            'Label' => ['translators: label'],
+            'Value %s' => ['translators: format'],
+            'Next' => [],
+        ];
+
+        foreach ($expected as $message => $comments) {
+            $this->assertSame($comments, $translations->find(null, $message)->getExtractedComments()->toArray());
+        }
+    }
+
     public function testInvalidFunction()
     {
         $this->expectException(Exception::class);
