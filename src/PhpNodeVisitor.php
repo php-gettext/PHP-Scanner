@@ -26,6 +26,9 @@ class PhpNodeVisitor implements NodeVisitor
     /** @var Node[] */
     protected $bufferComments = [];
 
+    /** @var array Arguments of scanned calls still being traversed */
+    private $scannedArguments = [];
+
     /** @var array Tokens of the parsed code (nikic/php-parser 5 only) */
     protected $tokens = [];
 
@@ -85,6 +88,13 @@ class PhpNodeVisitor implements NodeVisitor
 
     public function leaveNode(Node $node)
     {
+        if ($node instanceof Node\Arg && isset($this->scannedArguments[spl_object_id($node)])) {
+            // createFunction already read this argument's comments. Keep them
+            // available to nested calls, but not to the next argument or call.
+            $this->bufferComments = [];
+            unset($this->scannedArguments[spl_object_id($node)]);
+        }
+
         return null;
     }
 
@@ -143,6 +153,7 @@ class PhpNodeVisitor implements NodeVisitor
         foreach ($node->args as $argument) {
             $value = $argument->value;
 
+            $this->scannedArguments[spl_object_id($argument)] = true;
             $addComments($argument);
 
             $function->addArgument(static::getValue($value));
