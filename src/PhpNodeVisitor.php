@@ -29,7 +29,7 @@ class PhpNodeVisitor implements NodeVisitor
     /** @var array Arguments of scanned calls still being traversed */
     private $scannedArguments = [];
 
-    /** @var array Tokens of the parsed code (nikic/php-parser 5 only) */
+    /** @var array Tokens of the parsed code, as [id, text, line, position] */
     protected $tokens = [];
 
     public function __construct(string $filename, ?array $validFunctions = null)
@@ -41,10 +41,29 @@ class PhpNodeVisitor implements NodeVisitor
     /**
      * Sets the tokens of the parsed code, used to find comments that
      * nikic/php-parser does not assign to any node.
+     *
+     * @param array $tokens The tokens returned by Parser::getTokens() (nikic/php-parser 5)
+     *                      or Lexer::getTokens() (nikic/php-parser 4)
      */
     public function setTokens(array $tokens): void
     {
-        $this->tokens = $tokens;
+        $this->tokens = [];
+        $line = 1;
+        $position = 0;
+
+        foreach ($tokens as $token) {
+            // nikic/php-parser 5
+            if (is_object($token)) {
+                $this->tokens[] = [$token->id, $token->text, $token->line, $token->pos];
+                continue;
+            }
+
+            // nikic/php-parser 4, in the format of token_get_all()
+            [$id, $text] = is_array($token) ? $token : [null, $token];
+            $this->tokens[] = [$id, $text, $line, $position];
+            $line += substr_count($text, "\n");
+            $position += strlen($text);
+        }
     }
 
     public function beforeTraverse(array $nodes)
@@ -183,38 +202,38 @@ class PhpNodeVisitor implements NodeVisitor
         $comments = $node->getComments();
         $position = $node->getStartTokenPos();
 
-        if (!isset($this->tokens[$position]) || !is_object($this->tokens[$position])) {
+        if ($position < 0 || !isset($this->tokens[$position])) {
             return $comments;
         }
 
         $skipped = false;
 
         for ($i = $position - 1; $i >= 0; --$i) {
-            $token = $this->tokens[$i];
+            [$id, $text, $line, $filePosition] = $this->tokens[$i];
 
-            if ($token->id === T_WHITESPACE) {
+            if ($id === T_WHITESPACE) {
                 continue;
             }
 
-            if (in_array($token->text, ['?', ':', '??'], true)) {
+            if (in_array($text, ['?', ':', '??'], true)) {
                 $skipped = true;
                 continue;
             }
 
-            if ($token->id !== T_COMMENT && $token->id !== T_DOC_COMMENT) {
+            if ($id !== T_COMMENT && $id !== T_DOC_COMMENT) {
                 break;
             }
 
             // Comments without operators in between are already assigned to the node.
             if ($skipped) {
-                $class = $token->id === T_DOC_COMMENT ? Comment\Doc::class : Comment::class;
+                $class = $id === T_DOC_COMMENT ? Comment\Doc::class : Comment::class;
                 $comments[] = new $class(
-                    $token->text,
-                    $token->line,
-                    $token->pos,
+                    $text,
+                    $line,
+                    $filePosition,
                     $i,
-                    $token->getEndLine(),
-                    $token->getEndPos() - 1,
+                    $line + substr_count($text, "\n"),
+                    $filePosition + strlen($text) - 1,
                     $i
                 );
             }
