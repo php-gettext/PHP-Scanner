@@ -3,7 +3,6 @@
 namespace Gettext\Tests;
 
 use Gettext\Scanner\PhpFunctionsScanner;
-use PhpParser\Parser;
 use PHPUnit\Framework\TestCase;
 
 class PhpFunctionsScannerTest extends TestCase
@@ -240,10 +239,6 @@ PHP;
 
     public function testCommentsInTernaryOperators()
     {
-        if (!method_exists(Parser::class, 'getTokens')) {
-            $this->markTestSkipped('Requires nikic/php-parser 5');
-        }
-
         $code = <<<'PHP'
 <?php
 $a = $x
