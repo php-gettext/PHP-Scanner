@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [2.1.1] - 2026-12-21
+### Fixed
+- Extract comments in front of ternary operators [#24], [#26].
+- Keep argument comments from leaking to the next translation [#25]
+
 ## [2.1.0] - 2026-11-23
 ### Added
 - Support for PHP 7.2 [#21].
@@ -75,7 +80,11 @@ First version
 [#21]: https://github.com/php-gettext/PHP-Scanner/issues/21
 [#22]: https://github.com/php-gettext/PHP-Scanner/issues/22
 [#23]: https://github.com/php-gettext/PHP-Scanner/issues/23
+[#24]: https://github.com/php-gettext/PHP-Scanner/issues/24
+[#25]: https://github.com/php-gettext/PHP-Scanner/issues/25
+[#26]: https://github.com/php-gettext/PHP-Scanner/issues/26
 
+[2.1.1]: https://github.com/php-gettext/PHP-Scanner/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/php-gettext/PHP-Scanner/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/php-gettext/PHP-Scanner/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/php-gettext/PHP-Scanner/compare/v1.3.1...v2.0.0
